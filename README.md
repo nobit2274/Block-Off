@@ -55,18 +55,17 @@ Get `Block-Off.exe` from the **Releases** section on the right of this GitHub pa
 
 ## Virus scan results
 
-[VirusTotal checked Block-Off 0.3.0-beta](https://www.virustotal.com/gui/file/53f6f23a1562dbee3f11da1e691bac4b1e4025efd27e1da9bd47b183ab964fc6/detection) with 69 antivirus engines on 6 December 2026. 67 found nothing, including Microsoft Defender, Kaspersky, BitDefender, ESET and Malwarebytes.
+[VirusTotal checked Block-Off 0.3.1-beta](https://www.virustotal.com/gui/file/f50dd21511934bedd450544cc4507e34143b41cbdc954b1e362710255b31f97e/detection) with 69 antivirus engines on 6 December 2026. 68 found nothing, including Microsoft Defender, Kaspersky, BitDefender, ESET and Malwarebytes.
 
-Two engines flagged it with machine-learning guesses, not with a match to any known virus:
+One engine flagged it with a machine-learning guess, not with a match to any known virus:
 
 | Engine | Label |
 |---|---|
 | CrowdStrike Falcon | `Win/malicious_confidence_70% (D)` |
-| Symantec | `ML.Attribute.HighConfidence` |
 
-These engines score how a file behaves. Block-Off asks for administrator rights, changes firewall rules, watches which programs use the network and reads details about other running programs, and malware does those things too. The exe is also new and unsigned, which raises the score.
+Engines like this score how a file behaves. Block-Off asks for administrator rights, changes firewall rules, watches which programs use the network and reads details about other running programs, and malware does those things too. The exe is also new and unsigned, which raises the score.
 
-To check the file you downloaded, compare its SHA-256 fingerprint with the one in the link: `53f6f23a1562dbee3f11da1e691bac4b1e4025efd27e1da9bd47b183ab964fc6`. In PowerShell, run `Get-FileHash .\Block-Off.exe`. The code is all here, so you can also build the exe yourself.
+To check the file you downloaded, compare its SHA-256 fingerprint with the one in the link: `f50dd21511934bedd450544cc4507e34143b41cbdc954b1e362710255b31f97e`. In PowerShell, run `Get-FileHash .\Block-Off.exe`. The code is all here, so you can also build the exe yourself.
 
 ## What you need to build it
 
