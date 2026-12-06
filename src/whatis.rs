@@ -12,9 +12,9 @@ use windows::Win32::Security::Cryptography::Catalog::{
     CryptCATAdminReleaseCatalogContext, CryptCATAdminReleaseContext, CryptCATCatalogInfoFromContext,
 };
 use windows::Win32::Security::Cryptography::{
-    BCRYPT_ALG_HANDLE, BCRYPT_HASH_HANDLE, BCRYPT_OPEN_ALGORITHM_PROVIDER_FLAGS, BCRYPT_SHA256_ALGORITHM, BCryptCloseAlgorithmProvider,
-    BCryptCreateHash, BCryptDestroyHash, BCryptFinishHash, BCryptHashData, BCryptOpenAlgorithmProvider,
-    CERT_NAME_SIMPLE_DISPLAY_TYPE, CertGetNameStringW,
+    BCRYPT_ALG_HANDLE, BCRYPT_HASH_HANDLE, BCRYPT_OPEN_ALGORITHM_PROVIDER_FLAGS, BCRYPT_SHA256_ALGORITHM,
+    BCryptCloseAlgorithmProvider, BCryptCreateHash, BCryptDestroyHash, BCryptFinishHash, BCryptHashData,
+    BCryptOpenAlgorithmProvider, CERT_NAME_SIMPLE_DISPLAY_TYPE, CertGetNameStringW,
 };
 use windows::Win32::Security::WinTrust::{
     WINTRUST_ACTION_GENERIC_VERIFY_V2, WINTRUST_CATALOG_INFO, WINTRUST_DATA, WINTRUST_DATA_0, WINTRUST_FILE_INFO,
@@ -25,13 +25,13 @@ use windows::Win32::Storage::FileSystem::{
     CreateFileW, FILE_FLAG_SEQUENTIAL_SCAN, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
 };
 use windows::Win32::System::Services::{
-    CloseServiceHandle, OpenSCManagerW, OpenServiceW, QueryServiceConfig2W, SC_MANAGER_CONNECT, SERVICE_CONFIG_DESCRIPTION,
-    SERVICE_DESCRIPTIONW, SERVICE_QUERY_CONFIG,
+    CloseServiceHandle, OpenSCManagerW, OpenServiceW, QueryServiceConfig2W, SC_MANAGER_CONNECT,
+    SERVICE_CONFIG_DESCRIPTION, SERVICE_DESCRIPTIONW, SERVICE_QUERY_CONFIG,
 };
 use windows::Win32::UI::Controls::{
-    TASKDIALOG_BUTTON, TASKDIALOG_NOTIFICATIONS, TASKDIALOGCONFIG, TASKDIALOGCONFIG_0, TD_INFORMATION_ICON, TD_SHIELD_ICON,
-    TD_WARNING_ICON, TDCBF_CLOSE_BUTTON, TDF_ALLOW_DIALOG_CANCELLATION, TDF_SIZE_TO_CONTENT, TDN_BUTTON_CLICKED,
-    TaskDialogIndirect,
+    TASKDIALOG_BUTTON, TASKDIALOG_NOTIFICATIONS, TASKDIALOGCONFIG, TASKDIALOGCONFIG_0, TD_INFORMATION_ICON,
+    TD_SHIELD_ICON, TD_WARNING_ICON, TDCBF_CLOSE_BUTTON, TDF_ALLOW_DIALOG_CANCELLATION, TDF_SIZE_TO_CONTENT,
+    TDN_BUTTON_CLICKED, TaskDialogIndirect,
 };
 use windows::core::{HRESULT, PCWSTR, w};
 
@@ -45,12 +45,27 @@ const ID_FOLDER: i32 = 1003;
 
 /// What a row in the window stands for.
 pub enum Subject {
-    Program { name: String, path: String },
-    Services { name: String, services: Vec<String>, host: String },
-    Package { name: String, family: String },
-    Feature { name: String, covers: Vec<String> },
+    Program {
+        name: String,
+        path: String,
+    },
+    Services {
+        name: String,
+        services: Vec<String>,
+        host: String,
+    },
+    Package {
+        name: String,
+        family: String,
+    },
+    Feature {
+        name: String,
+        covers: Vec<String>,
+    },
     /// A process whose file Windows doesn't reveal.
-    Hidden { name: String },
+    Hidden {
+        name: String,
+    },
 }
 
 impl Subject {
@@ -75,10 +90,9 @@ impl Subject {
             return Subject::Feature { name: it.name.clone(), covers: it.specs.iter().map(|s| s.short()).collect() };
         }
         match it.specs.first() {
-            Some(s) if s.kind == SpecKind::Package => Subject::Package {
-                name: it.name.clone(),
-                family: family(&s.value).unwrap_or_else(|| s.value.clone()),
-            },
+            Some(s) if s.kind == SpecKind::Package => {
+                Subject::Package { name: it.name.clone(), family: family(&s.value).unwrap_or_else(|| s.value.clone()) }
+            }
             Some(s) if s.kind == SpecKind::Program && !util::eq_ic(&s.value, "System") => {
                 Subject::Program { name: it.name.clone(), path: s.value.clone() }
             }
@@ -102,7 +116,9 @@ impl Subject {
                 let company = if company.trim().is_empty() { String::new() } else { format!("{} ", company.trim()) };
                 format!("\"{file}\" {company}what is this program")
             }
-            Subject::Services { services, .. } => format!("\"{}\" Windows service what does it do", services.join("\" \"")),
+            Subject::Services { services, .. } => {
+                format!("\"{}\" Windows service what does it do", services.join("\" \""))
+            }
             Subject::Package { name, family } => format!("\"{name}\" {family} Windows app"),
             Subject::Feature { name, .. } => format!("Windows {name} what is it"),
             Subject::Hidden { name } => {
@@ -136,7 +152,10 @@ fn host_exe(detail: &str) -> String {
 pub enum Signature {
     /// Valid signature from this signer. `catalog` is true for Windows files that
     /// Microsoft signs in bulk through a catalog instead of inside the file.
-    Valid { signer: String, catalog: bool },
+    Valid {
+        signer: String,
+        catalog: bool,
+    },
     /// The file has a signature, but it doesn't match the file or the signer isn't trusted.
     Broken(String),
     Unsigned,
@@ -237,13 +256,16 @@ fn verify_catalog(path: &str) -> Option<Signature> {
             let mut size = 0u32;
             let _ = CryptCATAdminCalcHashFromFileHandle2(admin, file, &mut size, None, 0);
             let mut hash = vec![0u8; size.max(1) as usize];
-            if size == 0 || CryptCATAdminCalcHashFromFileHandle2(admin, file, &mut size, Some(hash.as_mut_ptr()), 0).is_err() {
+            if size == 0
+                || CryptCATAdminCalcHashFromFileHandle2(admin, file, &mut size, Some(hash.as_mut_ptr()), 0).is_err()
+            {
                 let _ = CryptCATAdminReleaseContext(admin, 0);
                 continue;
             }
             let cat = CryptCATAdminEnumCatalogFromHash(admin, &hash, 0, None);
             if cat != 0 {
-                let mut info = CATALOG_INFO { cbStruct: std::mem::size_of::<CATALOG_INFO>() as u32, ..Default::default() };
+                let mut info =
+                    CATALOG_INFO { cbStruct: std::mem::size_of::<CATALOG_INFO>() as u32, ..Default::default() };
                 if CryptCATCatalogInfoFromContext(cat, &mut info, 0).is_ok() {
                     let tag: String = hash.iter().map(|b| format!("{b:02X}")).collect();
                     let wtag = util::wide(&tag);
@@ -336,7 +358,10 @@ fn location(path: &str) -> (String, Option<&'static str>) {
     } else if p.contains("\\program files") {
         ("in Program Files, where installers put programs".into(), None)
     } else if !temp.is_empty() && p.starts_with(&temp) {
-        ("in your Temp folder".into(), Some("Programs that run from the Temp folder are often installers, and sometimes malware."))
+        (
+            "in your Temp folder".into(),
+            Some("Programs that run from the Temp folder are often installers, and sometimes malware."),
+        )
     } else if !profile.is_empty() && p.starts_with(&format!("{profile}\\downloads")) {
         ("in your Downloads folder".into(), Some("This program runs straight from Downloads, so nobody installed it."))
     } else if !local.is_empty() && p.starts_with(&local) {
@@ -344,7 +369,10 @@ fn location(path: &str) -> (String, Option<&'static str>) {
     } else if p.starts_with("\\device\\") || p.starts_with("\\\\") {
         ("on a network or special drive".into(), None)
     } else {
-        ("outside the usual program folders".into(), Some("Most installed programs live in Program Files or the Windows folder."))
+        (
+            "outside the usual program folders".into(),
+            Some("Most installed programs live in Program Files or the Windows folder."),
+        )
     }
 }
 
@@ -355,9 +383,11 @@ fn service_description(name: &str) -> Option<String> {
         let svc = OpenServiceW(scm, PCWSTR(wname.as_ptr()), SERVICE_QUERY_CONFIG);
         let mut out = None;
         if let Ok(svc) = svc {
-            let mut buf = vec![0u8; 8192];
+            // u64 storage keeps the buffer 8-byte aligned for SERVICE_DESCRIPTIONW.
+            let mut buf = vec![0u64; 8192 / 8];
+            let bytes = std::slice::from_raw_parts_mut(buf.as_mut_ptr() as *mut u8, buf.len() * 8);
             let mut needed = 0u32;
-            if QueryServiceConfig2W(svc, SERVICE_CONFIG_DESCRIPTION, Some(&mut buf), &mut needed).is_ok() {
+            if QueryServiceConfig2W(svc, SERVICE_CONFIG_DESCRIPTION, Some(bytes), &mut needed).is_ok() {
                 let d = &*(buf.as_ptr() as *const SERVICE_DESCRIPTIONW);
                 let s = util::from_pwstr(d.lpDescription);
                 if !s.trim().is_empty() {
@@ -422,7 +452,8 @@ fn program_report(name: &str, path: &str) -> Report {
         Signature::Unsigned => (
             TD_WARNING_ICON,
             "Nobody signed this file".to_string(),
-            "Many small tools ship unsigned, and so does most malware. Check it on VirusTotal before you trust it.".to_string(),
+            "Many small tools ship unsigned, and so does most malware. Check it on VirusTotal before you trust it."
+                .to_string(),
         ),
     };
     body.push_str(&verdict);
@@ -575,7 +606,13 @@ pub fn show(owner: HWND, subject: &Subject) {
     }
 }
 
-unsafe extern "system" fn callback(hwnd: HWND, msg: TASKDIALOG_NOTIFICATIONS, wp: WPARAM, _lp: LPARAM, data: isize) -> HRESULT {
+unsafe extern "system" fn callback(
+    hwnd: HWND,
+    msg: TASKDIALOG_NOTIFICATIONS,
+    wp: WPARAM,
+    _lp: LPARAM,
+    data: isize,
+) -> HRESULT {
     if msg != TDN_BUTTON_CLICKED || data == 0 {
         return S_OK;
     }
@@ -616,9 +653,10 @@ fn open_url(url: &str) {
         // Last resort: a link file. Explorer opens files reliably, whatever is in them.
         let file = std::env::temp_dir().join("Block-Off link.url");
         let explorer = format!(r"{}\explorer.exe", util::windows_dir());
-        let opened = std::fs::write(&file, format!("[InternetShortcut]\r\nURL={url}\r\n"))
-            .map_err(|e| e.to_string())
-            .and_then(|_| std::process::Command::new(explorer).arg(&file).spawn().map(|_| ()).map_err(|e| e.to_string()));
+        let opened =
+            std::fs::write(&file, format!("[InternetShortcut]\r\nURL={url}\r\n")).map_err(|e| e.to_string()).and_then(
+                |_| std::process::Command::new(explorer).arg(&file).spawn().map(|_| ()).map_err(|e| e.to_string()),
+            );
         if let Err(e) = opened {
             log::error("Opening a web page", &format!("{url}\n{e}"));
         }
@@ -677,7 +715,8 @@ pub fn virustotal(owner: HWND, path: &str) {
                     owner,
                     PCWSTR(t.as_ptr()),
                     w!("Block-Off"),
-                    windows::Win32::UI::WindowsAndMessaging::MB_OK | windows::Win32::UI::WindowsAndMessaging::MB_ICONWARNING,
+                    windows::Win32::UI::WindowsAndMessaging::MB_OK
+                        | windows::Win32::UI::WindowsAndMessaging::MB_ICONWARNING,
                 );
             }
         }
@@ -688,5 +727,22 @@ pub fn open_folder(path: &str) {
     let explorer = format!(r"{}\explorer.exe", util::windows_dir());
     if let Err(e) = std::process::Command::new(explorer).raw_arg(format!("/select,\"{path}\"")).spawn() {
         log::error("Opening a file's folder", &format!("{path}\n{e}"));
+    }
+}
+
+#[cfg(test)]
+mod location_tests {
+    use super::location;
+    use crate::util;
+
+    #[test]
+    fn location_names_common_folders() {
+        let win = util::windows_dir();
+        assert_eq!(location(&format!(r"{win}\System32\x.exe")).1, None);
+        assert!(location(&format!(r"{win}\System32\x.exe")).0.contains("Windows folder"));
+        assert!(location(r"C:\Program Files\App\x.exe").0.contains("Program Files"));
+        assert!(location(r"C:\Program Files\WindowsApps\A_1\x.exe").0.contains("Store"));
+        assert!(location(r"\\server\share\x.exe").0.contains("network"));
+        assert!(location(r"D:\Odd\x.exe").1.is_some());
     }
 }

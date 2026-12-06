@@ -4,6 +4,7 @@
 //   Block-Off.exe --cli --log <file> block   program|service|package <value>
 //   Block-Off.exe --cli --log <file> unblock program|service|package <value>
 //   Block-Off.exe --cli --log <file> restore-all
+//   Block-Off.exe --cli --log <file> selftest-fw   (checks Block-Off only touches its own rules)
 //   Block-Off.exe --cli --log <file> live <seconds>
 //   Block-Off.exe --cli --log <file> export|import <profile.blockoff>
 //   Block-Off.exe --cli --log <file> flushdns
@@ -104,9 +105,16 @@ fn exec(a: &[String], out: &mut String, log_path: Option<&str>) -> Result<i32, S
                 let _ = writeln!(out, "  store: {} | {}", i.name, i.detail);
             }
             for i in &feats {
-                let _ = writeln!(out, "  feature: {} | {}{}", i.name, i.note, if i.warning.is_some() { " | WARN" } else { "" });
+                let _ = writeln!(
+                    out,
+                    "  feature: {} | {}{}",
+                    i.name,
+                    i.note,
+                    if i.warning.is_some() { " | WARN" } else { "" }
+                );
             }
-            let _ = writeln!(out, "  critical services listed: {}", svcs.iter().filter(|s| s.warning.is_some()).count());
+            let _ =
+                writeln!(out, "  critical services listed: {}", svcs.iter().filter(|s| s.warning.is_some()).count());
             let _ = writeln!(out, "firewallProblem={}", fw::firewall_problem().unwrap_or_else(|| "none".into()));
             let _ = writeln!(out, "managedRules={}", fw::list_managed().map_err(e)?.len());
             Ok(0)
@@ -129,6 +137,17 @@ fn exec(a: &[String], out: &mut String, log_path: Option<&str>) -> Result<i32, S
             let n = fw::unblock(&s.key(), None).map_err(e)?;
             let _ = writeln!(out, "removed {} rule(s) for {}", n, s.key());
             Ok(0)
+        }
+        "selftest-fw" => {
+            if !util::is_admin() {
+                return Err("selftest-fw changes firewall rules, so it needs administrator rights.".into());
+            }
+            let (all, lines) = fw::selftest_isolation().map_err(e)?;
+            for l in lines {
+                let _ = writeln!(out, "{l}");
+            }
+            let _ = writeln!(out, "{}", if all { "firewall self-test passed" } else { "firewall self-test FAILED" });
+            Ok(if all { 0 } else { 3 })
         }
         "restore-all" => {
             let _ = writeln!(out, "removed {} rule(s)", fw::restore_all().map_err(e)?);
@@ -204,7 +223,10 @@ fn exec(a: &[String], out: &mut String, log_path: Option<&str>) -> Result<i32, S
             let value = a.get(2).ok_or("Need a file or service name.")?;
             let subject = match kind.as_str() {
                 "program" => crate::whatis::Subject::Program {
-                    name: std::path::Path::new(value).file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default(),
+                    name: std::path::Path::new(value)
+                        .file_name()
+                        .map(|f| f.to_string_lossy().into_owned())
+                        .unwrap_or_default(),
                     path: value.clone(),
                 },
                 "service" => crate::whatis::Subject::Services {

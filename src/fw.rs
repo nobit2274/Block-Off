@@ -1,7 +1,7 @@
 // Talks to Windows Defender Firewall through its COM API (INetFwPolicy2).
-// Every rule Block-Off creates carries the group name in GROUP and a "key="
-// marker in its description. Block-Off reads, changes and removes rules that
-// carry both, and no others.
+// Every rule Block-Off creates carries the group name in GROUP, and its
+// description starts with DESC_PREFIX followed by a "key=" marker. Block-Off
+// reads, changes and removes rules that match all of that, and no others.
 use std::collections::HashSet;
 
 use windows::Win32::Foundation::{VARIANT_FALSE, VARIANT_TRUE};
@@ -20,6 +20,20 @@ pub const GROUP: &str = "Block-Off";
 const OLD_GROUP: &str = "NetSwitch";
 const KEY_MARKER: &str = "key=";
 const DESC_PREFIX: &str = "Block-Off made this rule. Use Block-Off to remove it. ";
+/// The description text rules got before the rename.
+const OLD_DESC_PREFIX: &str = "NetSwitch made this rule. Use NetSwitch to remove it. ";
+
+/// The key of a rule Block-Off (or NetSwitch) made, or None for any other rule.
+/// The group alone doesn't prove it: another program could use the same group
+/// name. So the description must also start with Block-Off's own words.
+pub fn managed_key<'a>(group: &str, desc: &'a str) -> Option<&'a str> {
+    if group != GROUP && group != OLD_GROUP {
+        return None;
+    }
+    let rest = desc.strip_prefix(DESC_PREFIX).or_else(|| desc.strip_prefix(OLD_DESC_PREFIX))?;
+    let key = rest.strip_prefix(KEY_MARKER)?.trim();
+    RuleSpec::from_key(key).map(|_| key)
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum SpecKind {
@@ -126,7 +140,8 @@ pub fn list_managed() -> windows::core::Result<Vec<ManagedRule>> {
                 continue;
             }
             let desc = rule.Description().map(|b| b.to_string()).unwrap_or_default();
-            let Some(i) = desc.find(KEY_MARKER) else { continue };
+            let Some(key) = managed_key(&group, &desc) else { continue };
+            let key = key.to_string();
             let name = rule.Name().map(|b| b.to_string()).unwrap_or_default();
             let mut display = name
                 .strip_prefix("Block-Off: ")
@@ -136,7 +151,7 @@ pub fn list_managed() -> windows::core::Result<Vec<ManagedRule>> {
             if let Some(b) = display.rfind(" [") {
                 display.truncate(b);
             }
-            out.push(ManagedRule { name, key: desc[i + KEY_MARKER.len()..].trim().to_string(), display });
+            out.push(ManagedRule { name, key, display });
         }
     }
     Ok(out)
@@ -202,18 +217,41 @@ pub fn block(spec: &RuleSpec, display: &str, blocked: &mut HashSet<String>) -> w
     Ok(())
 }
 
+/// Removes the given rules one by one. A failed removal doesn't stop the rest.
+/// Returns how many it removed, or an error that says how many it removed and
+/// which ones Windows refused.
+fn remove_rules(rules: &[ManagedRule]) -> windows::core::Result<usize> {
+    let fw_rules = unsafe { policy()?.Rules()? };
+    let mut removed = 0;
+    let mut failed: Vec<(String, windows::core::Error)> = Vec::new();
+    for m in rules {
+        match unsafe { fw_rules.Remove(&BSTR::from(m.name.as_str())) } {
+            Ok(()) => removed += 1,
+            Err(e) => failed.push((m.display.clone(), e)),
+        }
+    }
+    match failed.first() {
+        None => Ok(removed),
+        Some((_, first)) => {
+            let names: Vec<&str> = failed.iter().map(|(d, _)| d.as_str()).collect();
+            Err(windows::core::Error::new(
+                first.code(),
+                format!(
+                    "Block-Off removed {removed} rule(s), but Windows refused to remove {}: {}. First error: {}",
+                    failed.len(),
+                    names.join(", "),
+                    first.message()
+                ),
+            ))
+        }
+    }
+}
+
 /// Removes Block-Off's rules for one key. Returns how many it removed.
 pub fn unblock(key: &str, blocked: Option<&mut HashSet<String>>) -> windows::core::Result<usize> {
     let lc = key.to_lowercase();
-    let rules = unsafe { policy()?.Rules()? };
-    let mut n = 0;
-    for m in list_managed()? {
-        if m.key.to_lowercase() != lc {
-            continue;
-        }
-        unsafe { rules.Remove(&BSTR::from(m.name.as_str()))? };
-        n += 1;
-    }
+    let mine: Vec<ManagedRule> = list_managed()?.into_iter().filter(|m| m.key.to_lowercase() == lc).collect();
+    let n = remove_rules(&mine)?;
     if let Some(b) = blocked {
         b.remove(&lc);
     }
@@ -222,13 +260,7 @@ pub fn unblock(key: &str, blocked: Option<&mut HashSet<String>>) -> windows::cor
 
 /// Removes every rule Block-Off made. Leaves all other rules alone.
 pub fn restore_all() -> windows::core::Result<usize> {
-    let rules = unsafe { policy()?.Rules()? };
-    let mut n = 0;
-    for m in list_managed()? {
-        unsafe { rules.Remove(&BSTR::from(m.name.as_str()))? };
-        n += 1;
-    }
-    Ok(n)
+    remove_rules(&list_managed()?)
 }
 
 /// None when the firewall is on for every active network profile, or a sentence
@@ -259,5 +291,170 @@ pub fn firewall_problem() -> Option<String> {
     match result {
         Ok(v) => v,
         Err(e) => Some(format!("Block-Off can't read your firewall settings: {}", e.message())),
+    }
+}
+
+// ---------------- self-test (needs administrator rights) ----------------
+
+/// Firewall rules the self-test made. Dropping this deletes them, even when the
+/// test returns early with an error or panics.
+struct TestRules {
+    names: Vec<String>,
+}
+
+impl Drop for TestRules {
+    fn drop(&mut self) {
+        let Ok(rules) = (unsafe { policy().and_then(|p| p.Rules()) }) else { return };
+        for n in &self.names {
+            let _ = unsafe { rules.Remove(&BSTR::from(n.as_str())) };
+        }
+    }
+}
+
+/// Adds a switched-off rule that looks a bit like Block-Off's. Being off, it
+/// never blocks anything, even if cleanup fails.
+fn add_decoy(name: &str, group: &str, desc: &str, path: &str) -> windows::core::Result<()> {
+    unsafe {
+        let rule: INetFwRule3 = CoCreateInstance(&NetFwRule, None, CLSCTX_INPROC_SERVER)?;
+        rule.SetName(&BSTR::from(name))?;
+        rule.SetDescription(&BSTR::from(desc))?;
+        rule.SetGrouping(&BSTR::from(group))?;
+        rule.SetDirection(NET_FW_RULE_DIR_OUT)?;
+        rule.SetApplicationName(&BSTR::from(path))?;
+        rule.SetAction(NET_FW_ACTION_BLOCK)?;
+        rule.SetEnabled(VARIANT_FALSE)?;
+        let base: INetFwRule = rule.cast()?;
+        policy()?.Rules()?.Add(&base)
+    }
+}
+
+fn rule_exists(name: &str) -> bool {
+    unsafe { policy().and_then(|p| p.Rules()).and_then(|r| r.Item(&BSTR::from(name))).is_ok() }
+}
+
+/// Checks on the real firewall that Block-Off reads and removes only its own
+/// rules. It adds decoy rules that share a group name or a key with Block-Off's,
+/// blocks and unblocks a test program, and checks the decoys survive. It never
+/// touches your own blocks. Returns one line per check, and true if all passed.
+pub fn selftest_isolation() -> windows::core::Result<(bool, Vec<String>)> {
+    const PATH: &str = r"C:\Block-Off self-test\does-not-exist.exe";
+    let spec = RuleSpec::new(SpecKind::Program, PATH);
+    let key = spec.key();
+    let key_lc = spec.key_lc();
+    let tag = random_tag();
+    let decoys = [
+        (
+            format!("Block-Off self-test decoy: another tool in the NetSwitch group [{tag}]"),
+            OLD_GROUP.to_string(),
+            format!("Made by another tool. {KEY_MARKER}{key}"),
+        ),
+        (
+            format!("Block-Off self-test decoy: our group, not our words [{tag}]"),
+            GROUP.to_string(),
+            format!("{KEY_MARKER}{key}"),
+        ),
+        (
+            format!("Block-Off self-test decoy: our words, another group [{tag}]"),
+            "Block-Off self-test".to_string(),
+            format!("{DESC_PREFIX}{KEY_MARKER}{key}"),
+        ),
+    ];
+    let mut results: Vec<(bool, String)> = Vec::new();
+    let ours = |rules: &[ManagedRule]| rules.iter().filter(|m| m.key.to_lowercase() == key_lc).count();
+
+    if ours(&list_managed()?) != 0 {
+        results
+            .push((false, "a test rule from an earlier run is still there; remove it with Restore all first".into()));
+        return Ok(finish(results));
+    }
+
+    let mut guard = TestRules { names: Vec::new() };
+    for (name, group, desc) in &decoys {
+        // Record the name first, so the guard cleans up even if Add half-fails.
+        guard.names.push(name.clone());
+        add_decoy(name, group, desc, &spec.value)?;
+    }
+    results.push((decoys.iter().all(|d| rule_exists(&d.0)), "Windows took all 3 decoy rules".into()));
+    results.push((ours(&list_managed()?) == 0, "Block-Off doesn't list any decoy as its own".into()));
+
+    block(&spec, "self-test", &mut HashSet::new())?;
+    let managed = list_managed()?;
+    guard.names.extend(managed.iter().filter(|m| m.key.to_lowercase() == key_lc).map(|m| m.name.clone()));
+    results.push((ours(&managed) == 1, "Block-Off lists exactly 1 rule after blocking the test program".into()));
+
+    let removed = unblock(&key, None)?;
+    results.push((removed == 1, format!("unblock removed exactly 1 rule (it removed {removed})")));
+    results.push((ours(&list_managed()?) == 0, "the test program's Block-Off rule is gone".into()));
+    results.push((decoys.iter().all(|d| rule_exists(&d.0)), "all 3 decoys survived the unblock".into()));
+
+    drop(guard);
+    results.push((decoys.iter().all(|d| !rule_exists(&d.0)), "cleanup deleted the decoys".into()));
+    Ok(finish(results))
+}
+
+fn finish(results: Vec<(bool, String)>) -> (bool, Vec<String>) {
+    let all = results.iter().all(|r| r.0);
+    (all, results.into_iter().map(|(ok, what)| format!("{} {what}", if ok { "PASS" } else { "FAIL" })).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn desc(key: &str) -> String {
+        format!("{DESC_PREFIX}{KEY_MARKER}{key}")
+    }
+
+    #[test]
+    fn managed_key_accepts_block_off_rules() {
+        assert_eq!(managed_key(GROUP, &desc("service:Dnscache")), Some("service:Dnscache"));
+        assert_eq!(managed_key(GROUP, &desc("program:System")), Some("program:System"));
+    }
+
+    #[test]
+    fn managed_key_accepts_old_netswitch_rules() {
+        let old = format!("{OLD_DESC_PREFIX}{KEY_MARKER}service:BITS");
+        assert_eq!(managed_key(OLD_GROUP, &old), Some("service:BITS"));
+    }
+
+    #[test]
+    fn managed_key_rejects_other_groups() {
+        assert_eq!(managed_key("Core Networking", &desc("service:Dnscache")), None);
+        assert_eq!(managed_key("", &desc("service:Dnscache")), None);
+    }
+
+    #[test]
+    fn managed_key_rejects_foreign_rules_in_our_groups() {
+        // Another program using the "NetSwitch" group with key= in its own text.
+        assert_eq!(managed_key(OLD_GROUP, "Made by another tool. key=service:Dnscache"), None);
+        assert_eq!(managed_key(GROUP, "key=service:Dnscache"), None);
+        // The right opening words, but no key, or a key Block-Off never writes.
+        assert_eq!(managed_key(GROUP, DESC_PREFIX), None);
+        assert_eq!(managed_key(GROUP, &desc("")), None);
+        assert_eq!(managed_key(GROUP, &desc("printer:HP")), None);
+    }
+
+    #[test]
+    fn key_round_trip() {
+        for spec in [
+            RuleSpec::new(SpecKind::Service, "Dnscache"),
+            RuleSpec::new(SpecKind::Package, "S-1-15-2-1"),
+            RuleSpec::new(SpecKind::Program, "System"),
+        ] {
+            let back = RuleSpec::from_key(&spec.key()).expect("parses");
+            assert_eq!(back.kind, spec.kind);
+            assert_eq!(back.value, spec.value);
+        }
+        let p = RuleSpec::new(SpecKind::Program, r"C:\Apps\x.exe");
+        assert_eq!(p.key(), r"program:C:\Apps\x.exe");
+        assert_eq!(RuleSpec::from_key(&p.key()).map(|s| s.value), Some(r"C:\Apps\x.exe".to_string()));
+        assert!(RuleSpec::from_key("nonsense").is_none());
+        assert!(RuleSpec::from_key("printer:x").is_none());
+    }
+
+    #[test]
+    fn normalize_path_cleans_input() {
+        assert_eq!(normalize_path("system"), "System");
+        assert_eq!(normalize_path(r#"  "C:\Apps\x.exe"  "#), r"C:\Apps\x.exe");
     }
 }

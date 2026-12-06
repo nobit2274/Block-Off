@@ -22,11 +22,7 @@ pub fn from_wide(buf: &[u16]) -> String {
 }
 
 pub unsafe fn from_pwstr(p: PWSTR) -> String {
-    if p.is_null() {
-        String::new()
-    } else {
-        unsafe { p.to_string().unwrap_or_default() }
-    }
+    if p.is_null() { String::new() } else { unsafe { p.to_string().unwrap_or_default() } }
 }
 
 pub fn env(name: &str) -> String {
@@ -155,11 +151,22 @@ fn dos_path(nt: &str) -> String {
             continue;
         }
         let device = from_wide(&target);
-        if !device.is_empty() && nt.len() > device.len() && nt[..device.len()].eq_ignore_ascii_case(&device) && nt.as_bytes()[device.len()] == b'\\' {
-            return format!("{drive}{}", &nt[device.len()..]);
+        if let Some(rest) = strip_device(nt, &device) {
+            return format!("{drive}{rest}");
         }
     }
     nt.to_string()
+}
+
+/// The rest of `nt` after the device name, starting with '\', or None if `nt`
+/// isn't on that device. Uses `get` so a non-ASCII path can't make it panic.
+fn strip_device<'a>(nt: &'a str, device: &str) -> Option<&'a str> {
+    if device.is_empty() {
+        return None;
+    }
+    let head = nt.get(..device.len())?;
+    let rest = nt.get(device.len()..)?;
+    (head.eq_ignore_ascii_case(device) && rest.starts_with('\\')).then_some(rest)
 }
 
 /// The .exe file name of a running process, from the process list. Works for
@@ -219,13 +226,16 @@ fn version_string(path: &str, field: &str) -> Option<String> {
         let mut len: u32 = 0;
         let tq = wide(r"\VarFileInfo\Translation");
         let mut lang = String::from("040904b0");
-        if VerQueryValueW(data.as_ptr() as *const c_void, PCWSTR(tq.as_ptr()), &mut ptr, &mut len).as_bool() && len >= 4 {
+        if VerQueryValueW(data.as_ptr() as *const c_void, PCWSTR(tq.as_ptr()), &mut ptr, &mut len).as_bool() && len >= 4
+        {
             let pair = std::slice::from_raw_parts(ptr as *const u16, 2);
             lang = format!("{:04x}{:04x}", pair[0], pair[1]);
         }
         for l in [lang.as_str(), "040904b0", "040904e4"] {
             let q = wide(&format!(r"\StringFileInfo\{}\{}", l, field));
-            if VerQueryValueW(data.as_ptr() as *const c_void, PCWSTR(q.as_ptr()), &mut ptr, &mut len).as_bool() && len > 0 {
+            if VerQueryValueW(data.as_ptr() as *const c_void, PCWSTR(q.as_ptr()), &mut ptr, &mut len).as_bool()
+                && len > 0
+            {
                 let s = std::slice::from_raw_parts(ptr as *const u16, len as usize);
                 return Some(from_wide(s));
             }
@@ -264,7 +274,8 @@ impl RegKey {
         loop {
             let mut buf = vec![0u16; 512];
             let mut len = buf.len() as u32;
-            let r = unsafe { RegEnumKeyExW(self.0, i, PWSTR(buf.as_mut_ptr()), &mut len, None, PWSTR::null(), None, None) };
+            let r =
+                unsafe { RegEnumKeyExW(self.0, i, PWSTR(buf.as_mut_ptr()), &mut len, None, PWSTR::null(), None, None) };
             if r != ERROR_SUCCESS {
                 break;
             }
@@ -279,12 +290,19 @@ impl RegKey {
         let mut ty = REG_VALUE_TYPE::default();
         let mut size = 0u32;
         unsafe {
-            if RegQueryValueExW(self.0, PCWSTR(w.as_ptr()), None, Some(&mut ty), None, Some(&mut size)) != ERROR_SUCCESS {
+            if RegQueryValueExW(self.0, PCWSTR(w.as_ptr()), None, Some(&mut ty), None, Some(&mut size)) != ERROR_SUCCESS
+            {
                 return None;
             }
             let mut data = vec![0u8; size as usize + 2];
-            if RegQueryValueExW(self.0, PCWSTR(w.as_ptr()), None, Some(&mut ty), Some(data.as_mut_ptr()), Some(&mut size))
-                != ERROR_SUCCESS
+            if RegQueryValueExW(
+                self.0,
+                PCWSTR(w.as_ptr()),
+                None,
+                Some(&mut ty),
+                Some(data.as_mut_ptr()),
+                Some(&mut size),
+            ) != ERROR_SUCCESS
             {
                 return None;
             }
@@ -295,12 +313,57 @@ impl RegKey {
 
     pub fn string(&self, name: &str) -> Option<String> {
         let (_, data) = self.raw(name)?;
-        let u: Vec<u16> = data.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+        let u: Vec<u16> = data.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
         Some(from_wide(&u))
     }
 
     pub fn dword(&self, name: &str) -> Option<u32> {
         let (_, data) = self.raw(name)?;
         if data.len() >= 4 { Some(u32::from_le_bytes([data[0], data[1], data[2], data[3]])) } else { None }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wide_round_trip() {
+        let w = wide("Block-Off ü");
+        assert_eq!(*w.last().unwrap(), 0);
+        assert_eq!(from_wide(&w), "Block-Off ü");
+        assert_eq!(from_wide(&[0x41, 0x42]), "AB");
+    }
+
+    #[test]
+    fn expand_env_replaces_known_names() {
+        let root = windows_dir();
+        assert_eq!(expand_env(r"%SystemRoot%\System32"), format!(r"{root}\System32"));
+        assert_eq!(expand_env("%NoSuchVariable_BlockOff%"), "%NoSuchVariable_BlockOff%");
+        assert_eq!(expand_env("100% sure"), "100% sure");
+        assert_eq!(expand_env("plain"), "plain");
+    }
+
+    #[test]
+    fn file_name_and_case() {
+        assert_eq!(file_name(r"C:\Apps\x.exe"), "x.exe");
+        assert_eq!(file_name("C:/Apps/y.exe"), "y.exe");
+        assert_eq!(file_name("z.exe"), "z.exe");
+        assert!(eq_ic("SvcHost.EXE", "svchost.exe"));
+        assert!(!eq_ic("a.exe", "b.exe"));
+        assert!(contains_ic("Microsoft Edge", "edge"));
+    }
+
+    #[test]
+    fn strip_device_matches_whole_device_names() {
+        let dev = r"\Device\HarddiskVolume3";
+        assert_eq!(strip_device(r"\Device\HarddiskVolume3\Windows\x.exe", dev), Some(r"\Windows\x.exe"));
+        assert_eq!(strip_device(r"\device\harddiskvolume3\x.exe", dev), Some(r"\x.exe"));
+        // Volume 30 isn't volume 3.
+        assert_eq!(strip_device(r"\Device\HarddiskVolume30\x.exe", dev), None);
+        assert_eq!(strip_device(r"\Device\HarddiskVolume3", dev), None);
+        assert_eq!(strip_device(r"\x.exe", ""), None);
+        // The device name ends inside "ü" here. This used to panic.
+        assert_eq!(strip_device(r"\Device\Mup\srv\üüüü\x.exe", dev), None);
     }
 }

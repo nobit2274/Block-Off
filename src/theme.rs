@@ -161,10 +161,10 @@ pub fn save(m: Mode) {
         let _ = std::fs::create_dir_all(dir);
     }
     // GDI+ has a status constant named Ok, so spell out the Result variant.
-    if let std::result::Result::Ok(text) = serde_json::to_string_pretty(&Settings { theme: Some(m) }) {
-        if let Err(e) = std::fs::write(&p, text) {
-            crate::log::error_once("Saving settings", &format!("{}: {e}", p.display()));
-        }
+    if let std::result::Result::Ok(text) = serde_json::to_string_pretty(&Settings { theme: Some(m) })
+        && let Err(e) = std::fs::write(&p, text)
+    {
+        crate::log::error_once("Saving settings", &format!("{}: {e}", p.display()));
     }
 }
 
@@ -272,7 +272,14 @@ impl Canvas {
     }
 
     pub fn fill_round(&self, rc: &RECT, r: f32, rgb: u32) {
-        self.fill_round_f(rc.left as f32, rc.top as f32, (rc.right - rc.left) as f32, (rc.bottom - rc.top) as f32, r, rgb);
+        self.fill_round_f(
+            rc.left as f32,
+            rc.top as f32,
+            (rc.right - rc.left) as f32,
+            (rc.bottom - rc.top) as f32,
+            r,
+            rgb,
+        );
     }
 
     pub fn fill_round_f(&self, x: f32, y: f32, w: f32, h: f32, r: f32, rgb: u32) {
@@ -295,7 +302,7 @@ impl Canvas {
                 (rc.right - rc.left) as f32 - width,
                 (rc.bottom - rc.top) as f32 - width,
                 r,
-                );
+            );
             let mut pen = std::ptr::null_mut();
             GdipCreatePen1(argb(rgb), width, UnitPixel, &mut pen);
             GdipDrawPath(self.0, pen, path);
@@ -351,7 +358,14 @@ impl Canvas {
                 for i in 0..8 {
                     let a = i as f32 * std::f32::consts::FRAC_PI_4;
                     let (s, c) = a.sin_cos();
-                    self.line(cx + c * size * 0.36, cy + s * size * 0.36, cx + c * size * 0.48, cy + s * size * 0.48, rgb, size * 0.09);
+                    self.line(
+                        cx + c * size * 0.36,
+                        cy + s * size * 0.36,
+                        cx + c * size * 0.48,
+                        cy + s * size * 0.48,
+                        rgb,
+                        size * 0.09,
+                    );
                 }
             }
             1 => {

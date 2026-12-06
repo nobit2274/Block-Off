@@ -48,7 +48,9 @@ fn main() {
         unsafe {
             MessageBoxW(
                 None,
-                w!("Block-Off needs administrator rights to change firewall rules.\n\nRight-click Block-Off.exe and pick Run as administrator."),
+                w!(
+                    "Block-Off needs administrator rights to change firewall rules.\n\nRight-click Block-Off.exe and pick Run as administrator."
+                ),
                 w!("Block-Off"),
                 MB_OK | MB_ICONINFORMATION,
             );

@@ -23,7 +23,7 @@ use windows::Win32::System::Diagnostics::Etw::{
     CONTROLTRACE_HANDLE, CloseTrace, ControlTraceW, EVENT_RECORD, EVENT_TRACE_CONTROL_STOP,
     EVENT_TRACE_FLAG_NETWORK_TCPIP, EVENT_TRACE_LOGFILEW, EVENT_TRACE_PROPERTIES, EVENT_TRACE_REAL_TIME_MODE,
     EVENT_TRACE_SYSTEM_LOGGER_MODE, OpenTraceW, PROCESS_TRACE_MODE_EVENT_RECORD, PROCESS_TRACE_MODE_REAL_TIME,
-    PROCESSTRACE_HANDLE, ProcessTrace, StartTraceW, SystemTraceControlGuid, WNODE_FLAG_TRACED_GUID,
+    PROCESSTRACE_HANDLE, ProcessTrace, StartTraceW, WNODE_FLAG_TRACED_GUID,
 };
 use windows::core::{GUID, PWSTR};
 
@@ -86,10 +86,8 @@ impl LiveMonitor {
             log::error("Live monitor: speeds unavailable", e);
         }
         let stop = m.stop.clone();
-        m.sampler = std::thread::Builder::new()
-            .name("live sampler".into())
-            .spawn(move || sampler_loop(stop, on_update))
-            .ok();
+        m.sampler =
+            std::thread::Builder::new().name("live sampler".into()).spawn(move || sampler_loop(stop, on_update)).ok();
         m
     }
 
@@ -105,23 +103,31 @@ impl LiveMonitor {
         unsafe {
             // Stop a session left behind if Block-Off closed without cleaning up.
             let mut stop_props = PropsBuf::new(SESSION_GUID, 0);
-            let _ = ControlTraceW(CONTROLTRACE_HANDLE::default(), &windows::core::HSTRING::from(SESSION_NAME), stop_props.ptr(), EVENT_TRACE_CONTROL_STOP);
+            let _ = ControlTraceW(
+                CONTROLTRACE_HANDLE::default(),
+                &windows::core::HSTRING::from(SESSION_NAME),
+                stop_props.ptr(),
+                EVENT_TRACE_CONTROL_STOP,
+            );
             // Same for a session from the days when Block-Off was called NetSwitch.
             let mut old_props = PropsBuf::new(SESSION_GUID, 0);
-            let _ = ControlTraceW(CONTROLTRACE_HANDLE::default(), &windows::core::HSTRING::from("NetSwitch Live Traffic"), old_props.ptr(), EVENT_TRACE_CONTROL_STOP);
+            let _ = ControlTraceW(
+                CONTROLTRACE_HANDLE::default(),
+                &windows::core::HSTRING::from("NetSwitch Live Traffic"),
+                old_props.ptr(),
+                EVENT_TRACE_CONTROL_STOP,
+            );
 
-            let mut name = SESSION_NAME.to_string();
+            // A private kernel session (EVENT_TRACE_SYSTEM_LOGGER_MODE, Windows 8 and
+            // later). Block-Off doesn't fall back to the shared "NT Kernel Logger":
+            // after a crash it couldn't tell its own leftover logger from another
+            // tool's, and stopping the wrong one would break that tool.
+            let name = SESSION_NAME.to_string();
             let mut handle = CONTROLTRACE_HANDLE::default();
             let mut props = PropsBuf::new(SESSION_GUID, EVENT_TRACE_REAL_TIME_MODE | EVENT_TRACE_SYSTEM_LOGGER_MODE);
             let err = StartTraceW(&mut handle, &windows::core::HSTRING::from(name.as_str()), props.ptr());
             if err.0 != 0 {
-                // Older route: the shared "NT Kernel Logger". Used only if nobody else runs it.
-                name = "NT Kernel Logger".into();
-                let mut props2 = PropsBuf::new(SystemTraceControlGuid, EVENT_TRACE_REAL_TIME_MODE);
-                let err2 = StartTraceW(&mut handle, &windows::core::HSTRING::from(name.as_str()), props2.ptr());
-                if err2.0 != 0 {
-                    return Err(format!("Windows didn't start traffic tracing (error {}/{})", err.0, err2.0));
-                }
+                return Err(format!("Windows didn't start traffic tracing (error {})", err.0));
             }
             self.session = Some((handle, name.clone()));
 
@@ -145,7 +151,10 @@ impl LiveMonitor {
                 let rc = ProcessTrace(&[trace], None, None);
                 if rc.0 != 0 && !stop.load(Ordering::SeqCst) {
                     on.store(false, Ordering::SeqCst);
-                    log::error("Live monitor: traffic tracing stopped", &format!("ProcessTrace returned Windows error {}", rc.0));
+                    log::error(
+                        "Live monitor: traffic tracing stopped",
+                        &format!("ProcessTrace returned Windows error {}", rc.0),
+                    );
                 }
             });
         }
@@ -157,7 +166,8 @@ impl LiveMonitor {
         unsafe {
             if let Some((h, name)) = self.session.take() {
                 let mut p = PropsBuf::new(SESSION_GUID, 0);
-                let _ = ControlTraceW(h, &windows::core::HSTRING::from(name.as_str()), p.ptr(), EVENT_TRACE_CONTROL_STOP);
+                let _ =
+                    ControlTraceW(h, &windows::core::HSTRING::from(name.as_str()), p.ptr(), EVENT_TRACE_CONTROL_STOP);
             }
             if let Some(t) = self.trace.take() {
                 let _ = CloseTrace(t);
@@ -207,37 +217,92 @@ unsafe extern "system" fn on_event(rec: *mut EVENT_RECORD) {
     if h.ProviderId != TCPIP_GUID && h.ProviderId != UDPIP_GUID {
         return;
     }
-    // Opcodes from the kernel's TcpIp/UdpIp event classes: 10 send, 11 receive,
-    // 26 send over IPv6, 27 receive over IPv6.
-    let (send, v6) = match h.EventDescriptor.Opcode {
-        10 => (true, false),
-        11 => (false, false),
-        26 => (true, true),
-        27 => (false, true),
-        _ => return,
-    };
     let len = rec.UserDataLength as usize;
-    if rec.UserData.is_null() || len < 8 {
+    if rec.UserData.is_null() {
         return;
     }
     let data = unsafe { std::slice::from_raw_parts(rec.UserData as *const u8, len) };
-    let pid = u32::from_le_bytes([data[0], data[1], data[2], data[3]]);
-    let size = u32::from_le_bytes([data[4], data[5], data[6], data[7]]) as u64;
-    // Skip this PC talking to itself.
-    if !v6 && len >= 16 && (data[8] == 127 || data[12] == 127) {
-        return;
-    }
-    if v6 && len >= 40 && (is_v6_loopback(&data[8..24]) || is_v6_loopback(&data[24..40])) {
-        return;
-    }
+    let Some((pid, size, send)) = parse_traffic(h.EventDescriptor.Opcode, data) else { return };
     if let Ok(mut c) = COUNTERS.lock() {
         let e = c.entry(pid).or_insert([0, 0]);
         e[if send { 1 } else { 0 }] += size;
     }
 }
 
+/// Reads one TcpIp/UdpIp event: (process ID, bytes, true for a send). None for
+/// other events, short data, and traffic between this PC and itself.
+fn parse_traffic(opcode: u8, data: &[u8]) -> Option<(u32, u64, bool)> {
+    // Opcodes from the kernel's TcpIp/UdpIp event classes: 10 send, 11 receive,
+    // 26 send over IPv6, 27 receive over IPv6.
+    let (send, v6) = match opcode {
+        10 => (true, false),
+        11 => (false, false),
+        26 => (true, true),
+        27 => (false, true),
+        _ => return None,
+    };
+    let len = data.len();
+    if len < 8 {
+        return None;
+    }
+    let pid = u32::from_le_bytes([data[0], data[1], data[2], data[3]]);
+    let size = u32::from_le_bytes([data[4], data[5], data[6], data[7]]) as u64;
+    // Skip this PC talking to itself.
+    if !v6 && len >= 16 && (data[8] == 127 || data[12] == 127) {
+        return None;
+    }
+    if v6 && len >= 40 && (is_v6_loopback(&data[8..24]) || is_v6_loopback(&data[24..40])) {
+        return None;
+    }
+    Some((pid, size, send))
+}
+
 fn is_v6_loopback(b: &[u8]) -> bool {
     b[..15].iter().all(|&x| x == 0) && b[15] == 1
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn v4_event(pid: u32, size: u32, dst: [u8; 4], src: [u8; 4]) -> Vec<u8> {
+        let mut d = Vec::new();
+        d.extend_from_slice(&pid.to_le_bytes());
+        d.extend_from_slice(&size.to_le_bytes());
+        d.extend_from_slice(&dst);
+        d.extend_from_slice(&src);
+        d
+    }
+
+    #[test]
+    fn parses_ipv4_send_and_receive() {
+        let d = v4_event(1234, 1500, [8, 8, 8, 8], [192, 168, 1, 2]);
+        assert_eq!(parse_traffic(10, &d), Some((1234, 1500, true)));
+        assert_eq!(parse_traffic(11, &d), Some((1234, 1500, false)));
+    }
+
+    #[test]
+    fn skips_loopback_short_data_and_other_events() {
+        assert_eq!(parse_traffic(10, &v4_event(1, 10, [127, 0, 0, 1], [192, 168, 1, 2])), None);
+        assert_eq!(parse_traffic(10, &v4_event(1, 10, [8, 8, 8, 8], [127, 0, 0, 1])), None);
+        assert_eq!(parse_traffic(10, &[0u8; 7]), None);
+        assert_eq!(parse_traffic(12, &v4_event(1, 10, [8, 8, 8, 8], [1, 1, 1, 1])), None);
+    }
+
+    #[test]
+    fn ipv6_loopback() {
+        let mut lo = [0u8; 16];
+        lo[15] = 1;
+        assert!(is_v6_loopback(&lo));
+        assert!(!is_v6_loopback(&[0u8; 16]));
+        let mut d = vec![0u8; 40];
+        d[0] = 7;
+        d[4] = 100;
+        d[8..24].copy_from_slice(&lo);
+        assert_eq!(parse_traffic(26, &d), None);
+        d[8..24].copy_from_slice(&[0x20, 1, 0x48, 0x60, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x88, 0x88]);
+        assert_eq!(parse_traffic(27, &d), Some((7, 100, false)));
+    }
 }
 
 // ---------------- connections ----------------
@@ -258,7 +323,8 @@ fn read_tcp(v6: bool, into: &mut HashMap<u32, ConnInfo>) {
                 return;
             }
             let mut buf = vec![0u64; (size as usize).div_ceil(8) + 1];
-            let r = GetExtendedTcpTable(Some(buf.as_mut_ptr() as *mut _), &mut size, false, af, TCP_TABLE_OWNER_PID_ALL, 0);
+            let r =
+                GetExtendedTcpTable(Some(buf.as_mut_ptr() as *mut _), &mut size, false, af, TCP_TABLE_OWNER_PID_ALL, 0);
             if r == 122 {
                 continue; // the table grew, try again
             }
@@ -304,6 +370,7 @@ fn read_tcp(v6: bool, into: &mut HashMap<u32, ConnInfo>) {
 
 static HOST_NAMES: LazyLock<Mutex<HashMap<IpAddr, Option<String>>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 static PENDING: AtomicUsize = AtomicUsize::new(0);
+const MAX_HOST_NAMES: usize = 4000;
 static WSA: LazyLock<()> = LazyLock::new(|| unsafe {
     let mut d = WSADATA::default();
     let _ = WSAStartup(0x0202, &mut d);
@@ -321,6 +388,11 @@ fn host_name(ip: IpAddr) -> String {
         }
         if PENDING.load(Ordering::SeqCst) >= 8 {
             return ip.to_string();
+        }
+        // Keep the cache from growing for as long as Block-Off stays open.
+        // Names still in use get looked up again.
+        if names.len() >= MAX_HOST_NAMES {
+            names.clear();
         }
         names.insert(ip, None);
         PENDING.fetch_add(1, Ordering::SeqCst);

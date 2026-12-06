@@ -67,7 +67,10 @@ impl Entry {
 /// What Block-Off blocks right now, one entry per item. `names` maps lower-case
 /// rule keys to the names the window shows; `families` maps lower-case package
 /// SIDs to package family names.
-pub fn current(names: &HashMap<String, String>, families: &HashMap<String, String>) -> windows::core::Result<Vec<Entry>> {
+pub fn current(
+    names: &HashMap<String, String>,
+    families: &HashMap<String, String>,
+) -> windows::core::Result<Vec<Entry>> {
     let mut seen = HashSet::new();
     let mut out = Vec::new();
     for r in fw::list_managed()? {
@@ -84,7 +87,11 @@ pub fn current(names: &HashMap<String, String>, families: &HashMap<String, Strin
         out.push(Entry {
             name: names.get(&lc).cloned().unwrap_or_else(|| r.display.clone()),
             kind: kind.into(),
-            package_family: if spec.kind == SpecKind::Package { families.get(&spec.value.to_lowercase()).cloned() } else { None },
+            package_family: if spec.kind == SpecKind::Package {
+                families.get(&spec.value.to_lowercase()).cloned()
+            } else {
+                None
+            },
             value: spec.value,
         });
     }
@@ -106,10 +113,15 @@ pub fn save(path: &Path, blocks: &[Entry]) -> Result<(), String> {
 
 pub fn load(path: &Path) -> Result<Vec<Entry>, String> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("Windows couldn't open {}: {e}", path.display()))?;
+    parse(&text, &path.display().to_string())
+}
+
+/// Reads profile JSON. `shown_name` names the file in error messages.
+fn parse(text: &str, shown_name: &str) -> Result<Vec<Entry>, String> {
     let file: File = serde_json::from_str(text.trim_start_matches('\u{feff}'))
-        .map_err(|e| format!("{} isn't a Block-Off profile, or it's damaged ({e}).", path.display()))?;
+        .map_err(|e| format!("{shown_name} isn't a Block-Off profile, or it's damaged ({e})."))?;
     if file.app != APP {
-        return Err(format!("{} comes from {}, not Block-Off.", path.display(), file.app));
+        return Err(format!("{shown_name} comes from {}, not Block-Off.", file.app));
     }
     let mut out = Vec::new();
     for e in file.blocks {
@@ -140,4 +152,30 @@ pub fn apply(entries: &[Entry]) -> Result<(usize, Vec<String>), String> {
         }
     }
     Ok((done, errors))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_reads_a_profile() {
+        let text = "\u{feff}{\"app\":\"Block-Off\",\"version\":1,\"created\":\"2026-12-06 10:00\",\"blocks\":[\
+            {\"name\":\"DNS\",\"kind\":\"service\",\"value\":\"Dnscache\"},\
+            {\"name\":\"Odd\",\"kind\":\"printer\",\"value\":\"HP\"},\
+            {\"name\":\"Store\",\"kind\":\"Package\",\"value\":\"S-1-15-2-1\",\"package_family\":\"a_b\"}]}";
+        let e = parse(text, "test.blockoff").expect("parses");
+        // The unknown "printer" kind gets dropped.
+        assert_eq!(e.len(), 2);
+        assert_eq!(e[0].spec().map(|s| s.key()), Some("service:Dnscache".to_string()));
+        assert_eq!(e[1].kind_label(), "Store app");
+        assert_eq!(e[1].package_family.as_deref(), Some("a_b"));
+    }
+
+    #[test]
+    fn parse_rejects_other_files() {
+        let other = r#"{"app":"Something","version":1,"created":"","blocks":[]}"#;
+        assert!(parse(other, "x").unwrap_err().contains("not Block-Off"));
+        assert!(parse("not json", "x").unwrap_err().contains("damaged"));
+    }
 }

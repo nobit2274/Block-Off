@@ -41,45 +41,83 @@ impl Item {
 }
 
 pub mod warnings {
-    pub const NET: &str =
-        "Windows needs this to join networks and look up web addresses. Block it and your whole PC can lose its internet connection.";
-    pub const SECURITY: &str =
-        "Microsoft Defender and SmartScreen use this to fetch new virus definitions and check your downloads. Block it and your PC gets less protection.";
+    pub const NET: &str = "Windows needs this to join networks and look up web addresses. Block it and your whole PC can lose its internet connection.";
+    pub const SECURITY: &str = "Microsoft Defender and SmartScreen use this to fetch new virus definitions and check your downloads. Block it and your PC gets less protection.";
     pub const UPDATES: &str =
         "Windows Update downloads security fixes through this. If you block it, your PC stops getting them.";
-    pub const TIME: &str =
-        "Windows sets your clock through this. Once the clock drifts too far, you can't open secure websites or sign in to your accounts.";
+    pub const TIME: &str = "Windows sets your clock through this. Once the clock drifts too far, you can't open secure websites or sign in to your accounts.";
     pub const SVCHOST: &str = "svchost.exe runs dozens of Windows services at once, including the ones that connect you to the internet. Blocking it cuts off most of Windows, so block single services on the Windows services tab.";
-    pub const KERNEL: &str =
-        "This is the Windows kernel. It handles file sharing and network printers, and finds other PCs on your network.";
+    pub const KERNEL: &str = "This is the Windows kernel. It handles file sharing and network printers, and finds other PCs on your network.";
     pub const CORE: &str = "This is a core Windows process. Blocking it can break sign-in and security checks.";
+    pub const SIGNIN: &str = "Windows signs you in to your Microsoft, work or school account through this. Block it and sign-in, PIN setup and apps that use your account can stop working.";
+    pub const VPN: &str =
+        "Windows sets up VPN and IPsec connections through this. Block it and your VPN can stop connecting.";
+    pub const LICENSING: &str = "Windows and Store apps check their licences through this. Block it and Windows can say it isn't activated, or Store apps can refuse to open.";
 }
 
 const CRITICAL_SERVICES: &[(&str, &str)] = &[
-    ("Dnscache", warnings::NET), ("Dhcp", warnings::NET), ("NlaSvc", warnings::NET), ("netprofm", warnings::NET),
-    ("nsi", warnings::NET), ("Wcmsvc", warnings::NET), ("WlanSvc", warnings::NET), ("dot3svc", warnings::NET),
-    ("WwanSvc", warnings::NET), ("iphlpsvc", warnings::NET), ("Netman", warnings::NET), ("RasMan", warnings::NET),
-    ("BFE", warnings::NET), ("mpssvc", warnings::NET), ("WinHttpAutoProxySvc", warnings::NET),
-    ("NcbService", warnings::NET), ("LanmanWorkstation", warnings::NET),
-    ("WinDefend", warnings::SECURITY), ("WdNisSvc", warnings::SECURITY), ("Sense", warnings::SECURITY),
-    ("SecurityHealthService", warnings::SECURITY), ("wscsvc", warnings::SECURITY), ("MDCoreSvc", warnings::SECURITY),
-    ("wuauserv", warnings::UPDATES), ("UsoSvc", warnings::UPDATES), ("WaaSMedicSvc", warnings::UPDATES),
-    ("BITS", warnings::UPDATES), ("TrustedInstaller", warnings::UPDATES), ("DoSvc", warnings::UPDATES),
-    ("CryptSvc", warnings::UPDATES), ("W32Time", warnings::TIME),
+    ("Dnscache", warnings::NET),
+    ("Dhcp", warnings::NET),
+    ("NlaSvc", warnings::NET),
+    ("netprofm", warnings::NET),
+    ("nsi", warnings::NET),
+    ("Wcmsvc", warnings::NET),
+    ("WlanSvc", warnings::NET),
+    ("dot3svc", warnings::NET),
+    ("WwanSvc", warnings::NET),
+    ("iphlpsvc", warnings::NET),
+    ("Netman", warnings::NET),
+    ("RasMan", warnings::NET),
+    ("BFE", warnings::NET),
+    ("mpssvc", warnings::NET),
+    ("WinHttpAutoProxySvc", warnings::NET),
+    ("NcbService", warnings::NET),
+    ("LanmanWorkstation", warnings::NET),
+    ("WinDefend", warnings::SECURITY),
+    ("WdNisSvc", warnings::SECURITY),
+    ("Sense", warnings::SECURITY),
+    ("SecurityHealthService", warnings::SECURITY),
+    ("wscsvc", warnings::SECURITY),
+    ("MDCoreSvc", warnings::SECURITY),
+    ("wuauserv", warnings::UPDATES),
+    ("UsoSvc", warnings::UPDATES),
+    ("WaaSMedicSvc", warnings::UPDATES),
+    ("BITS", warnings::UPDATES),
+    ("TrustedInstaller", warnings::UPDATES),
+    ("DoSvc", warnings::UPDATES),
+    ("CryptSvc", warnings::UPDATES),
+    ("W32Time", warnings::TIME),
+    ("webthreatdefsvc", warnings::SECURITY),
+    ("wlidsvc", warnings::SIGNIN),
+    ("TokenBroker", warnings::SIGNIN),
+    ("Netlogon", warnings::SIGNIN),
+    ("NgcSvc", warnings::SIGNIN),
+    ("IKEEXT", warnings::VPN),
+    ("PolicyAgent", warnings::VPN),
+    ("sppsvc", warnings::LICENSING),
+    ("ClipSVC", warnings::LICENSING),
 ];
 
 const CRITICAL_EXES: &[(&str, &str)] = &[
-    ("svchost.exe", warnings::SVCHOST), ("lsass.exe", warnings::CORE), ("services.exe", warnings::CORE),
-    ("wininit.exe", warnings::CORE), ("csrss.exe", warnings::CORE),
-    ("MsMpEng.exe", warnings::SECURITY), ("NisSrv.exe", warnings::SECURITY),
-    ("MpDefenderCoreService.exe", warnings::SECURITY), ("smartscreen.exe", warnings::SECURITY),
-    ("SecurityHealthService.exe", warnings::SECURITY), ("MoUsoCoreWorker.exe", warnings::UPDATES),
-    ("TiWorker.exe", warnings::UPDATES), ("WaaSMedicAgent.exe", warnings::UPDATES),
+    ("svchost.exe", warnings::SVCHOST),
+    ("lsass.exe", warnings::CORE),
+    ("services.exe", warnings::CORE),
+    ("wininit.exe", warnings::CORE),
+    ("csrss.exe", warnings::CORE),
+    ("winlogon.exe", warnings::CORE),
+    ("MpCmdRun.exe", warnings::SECURITY),
+    ("MsMpEng.exe", warnings::SECURITY),
+    ("NisSrv.exe", warnings::SECURITY),
+    ("MpDefenderCoreService.exe", warnings::SECURITY),
+    ("smartscreen.exe", warnings::SECURITY),
+    ("SecurityHealthService.exe", warnings::SECURITY),
+    ("MoUsoCoreWorker.exe", warnings::UPDATES),
+    ("TiWorker.exe", warnings::UPDATES),
+    ("WaaSMedicAgent.exe", warnings::UPDATES),
 ];
 
-const FRAMEWORK_PACKAGE_HINTS: &[&str] = &[
-    "vclibs", "net.native", "ui.xaml", "windowsappruntime", "winappruntime", "services.store.engagement", "directx",
-];
+const FRAMEWORK_PACKAGE_HINTS: &[&str] =
+    &["vclibs", "net.native", "ui.xaml", "windowsappruntime", "winappruntime", "services.store.engagement", "directx"];
 
 pub fn warning_for_exe(path: &str) -> Option<&'static str> {
     if util::eq_ic(path, "System") {
@@ -128,7 +166,8 @@ pub fn load_apps(windows_programs: &mut Vec<Item>) -> Vec<Item> {
         let target = if under { &mut win_by_key } else { &mut by_key };
         if let Some(existing) = target.get_mut(&spec.key_lc()) {
             if !existing.note.contains("unning") {
-                existing.note = if existing.note.is_empty() { "Running".into() } else { format!("{}, running", existing.note) };
+                existing.note =
+                    if existing.note.is_empty() { "Running".into() } else { format!("{}, running", existing.note) };
             }
             continue;
         }
@@ -173,7 +212,10 @@ fn start_menu_apps() -> Vec<(String, String)> {
         let Ok(entries) = std::fs::read_dir(&dir) else { continue };
         for e in entries.flatten() {
             let p = e.path();
-            if p.is_dir() {
+            // file_type() doesn't follow junctions or links to folders, so a
+            // folder link that points back up the tree can't make this loop forever.
+            let Ok(ft) = e.file_type() else { continue };
+            if ft.is_dir() {
                 stack.push(p);
                 continue;
             }
@@ -233,10 +275,10 @@ fn running_exe_paths() -> Vec<String> {
         if pid <= 4 {
             continue;
         }
-        if let Some(p) = util::process_path(pid) {
-            if seen.insert(p.to_lowercase()) {
-                out.push(p);
-            }
+        if let Some(p) = util::process_path(pid)
+            && seen.insert(p.to_lowercase())
+        {
+            out.push(p);
         }
     }
     out
@@ -261,7 +303,8 @@ fn load_indirect(src: &str) -> Option<String> {
 }
 
 pub fn load_packages() -> Vec<PackageInfo> {
-    const MAP: &str = r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppContainer\Mappings";
+    const MAP: &str =
+        r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppContainer\Mappings";
     const REPO: &str =
         r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages";
     let full_names = RegKey::open(HKEY_CURRENT_USER, REPO).map(|k| k.subkey_names()).unwrap_or_default();
@@ -357,17 +400,22 @@ pub fn enum_services() -> Vec<ServiceInfo> {
         let Ok(scm) = OpenSCManagerW(PCWSTR::null(), PCWSTR::null(), SC_MANAGER_ENUMERATE_SERVICE) else {
             return out;
         };
-        let mut buf: Vec<u8> = vec![0; 256 * 1024];
+        // u64 storage keeps the buffer 8-byte aligned for the structs (and their
+        // pointers) Windows writes into it.
+        let mut buf: Vec<u64> = vec![0; 256 * 1024 / 8];
         let mut resume = 0u32;
-        loop {
+        // Windows hands out the list in parts. The cap stops a runaway loop if it
+        // keeps saying "more data" without giving any.
+        for _ in 0..64 {
             let mut needed = 0u32;
             let mut count = 0u32;
+            let bytes = std::slice::from_raw_parts_mut(buf.as_mut_ptr() as *mut u8, buf.len() * 8);
             let r = EnumServicesStatusExW(
                 scm,
                 SC_ENUM_PROCESS_INFO,
                 SERVICE_WIN32,
                 SERVICE_STATE_ALL,
-                Some(&mut buf),
+                Some(bytes),
                 &mut needed,
                 &mut count,
                 Some(&mut resume),
@@ -389,8 +437,8 @@ pub fn enum_services() -> Vec<ServiceInfo> {
             if !more {
                 break;
             }
-            if needed as usize > buf.len() {
-                buf.resize(needed as usize, 0);
+            if needed as usize > buf.len() * 8 {
+                buf.resize((needed as usize).div_ceil(8), 0);
             }
         }
         let _ = CloseServiceHandle(scm);
@@ -441,66 +489,120 @@ fn feature_defs() -> Vec<FeatureDef> {
     let pf86 = util::env("ProgramFiles(x86)");
     vec![
         FeatureDef {
-            name: "Windows Update", detail: "Downloads Windows updates and security fixes", warning: Some(warnings::UPDATES),
+            name: "Windows Update",
+            detail: "Downloads Windows updates and security fixes",
+            warning: Some(warnings::UPDATES),
             services: &["wuauserv", "UsoSvc", "WaaSMedicSvc", "BITS", "DoSvc"],
-            exes: vec![format!(r"{sys}\MoUsoCoreWorker.exe"), format!(r"{sys}\usoclient.exe"), format!(r"{sys}\WaaSMedicAgent.exe")],
+            exes: vec![
+                format!(r"{sys}\MoUsoCoreWorker.exe"),
+                format!(r"{sys}\usoclient.exe"),
+                format!(r"{sys}\WaaSMedicAgent.exe"),
+            ],
             packages: &[],
         },
         FeatureDef {
-            name: "Delivery Optimization", detail: "Shares update downloads with other PCs", warning: Some(warnings::UPDATES),
-            services: &["DoSvc"], exes: vec![], packages: &[],
+            name: "Delivery Optimization",
+            detail: "Shares update downloads with other PCs",
+            warning: Some(warnings::UPDATES),
+            services: &["DoSvc"],
+            exes: vec![],
+            packages: &[],
         },
         FeatureDef {
-            name: "Microsoft Store", detail: "The Store app and its app installer service", warning: None,
-            services: &["InstallService"], exes: vec![], packages: &["microsoft.windowsstore_8wekyb3d8bbwe"],
+            name: "Microsoft Store",
+            detail: "The Store app and its app installer service",
+            warning: None,
+            services: &["InstallService"],
+            exes: vec![],
+            packages: &["microsoft.windowsstore_8wekyb3d8bbwe"],
         },
         FeatureDef {
-            name: "Telemetry and diagnostic data", detail: "Sends usage and diagnostic data to Microsoft", warning: None,
+            name: "Telemetry and diagnostic data",
+            detail: "Sends usage and diagnostic data to Microsoft",
+            warning: None,
             services: &["DiagTrack", "dmwappushservice"],
-            exes: vec![format!(r"{sys}\CompatTelRunner.exe"), format!(r"{sys}\DeviceCensus.exe")], packages: &[],
-        },
-        FeatureDef {
-            name: "Error reporting", detail: "Sends crash reports to Microsoft", warning: None,
-            services: &["WerSvc"], exes: vec![format!(r"{sys}\WerFault.exe"), format!(r"{sys}\wermgr.exe")], packages: &[],
-        },
-        FeatureDef {
-            name: "Web results in Start search", detail: "Search box on the taskbar and in Start", warning: None,
-            services: &[], exes: vec![format!(r"{win}\SystemApps\MicrosoftWindows.Client.CBS_cw5n1h2txyewy\SearchHost.exe")],
+            exes: vec![format!(r"{sys}\CompatTelRunner.exe"), format!(r"{sys}\DeviceCensus.exe")],
             packages: &[],
         },
         FeatureDef {
-            name: "Widgets and news", detail: "Weather and news board on the taskbar", warning: None,
-            services: &[], exes: vec![], packages: &["microsoftwindows.client.webexperience_cw5n1h2txyewy"],
+            name: "Error reporting",
+            detail: "Sends crash reports to Microsoft",
+            warning: None,
+            services: &["WerSvc"],
+            exes: vec![format!(r"{sys}\WerFault.exe"), format!(r"{sys}\wermgr.exe")],
+            packages: &[],
         },
         FeatureDef {
-            name: "Windows Spotlight and suggestions", detail: "Lock screen pictures, tips and suggested apps", warning: None,
-            services: &[], exes: vec![], packages: &["microsoft.windows.contentdeliverymanager_cw5n1h2txyewy"],
+            name: "Web results in Start search",
+            detail: "Search box on the taskbar and in Start",
+            warning: None,
+            services: &[],
+            exes: vec![format!(r"{win}\SystemApps\MicrosoftWindows.Client.CBS_cw5n1h2txyewy\SearchHost.exe")],
+            packages: &[],
         },
         FeatureDef {
-            name: "Copilot", detail: "The Copilot app", warning: None,
-            services: &[], exes: vec![], packages: &["microsoft.copilot_8wekyb3d8bbwe"],
+            name: "Widgets and news",
+            detail: "Weather and news board on the taskbar",
+            warning: None,
+            services: &[],
+            exes: vec![],
+            packages: &["microsoftwindows.client.webexperience_cw5n1h2txyewy"],
         },
         FeatureDef {
-            name: "Microsoft Defender and SmartScreen", detail: "Virus definitions, cloud protection and download checks",
-            warning: Some(warnings::SECURITY), services: &["WinDefend", "WdNisSvc", "Sense", "MDCoreSvc"],
-            exes: vec![format!(r"{sys}\smartscreen.exe")], packages: &[],
+            name: "Windows Spotlight and suggestions",
+            detail: "Lock screen pictures, tips and suggested apps",
+            warning: None,
+            services: &[],
+            exes: vec![],
+            packages: &["microsoft.windows.contentdeliverymanager_cw5n1h2txyewy"],
         },
         FeatureDef {
-            name: "Clock sync", detail: "Keeps the PC clock right", warning: Some(warnings::TIME),
-            services: &["W32Time"], exes: vec![], packages: &[],
+            name: "Copilot",
+            detail: "The Copilot app",
+            warning: None,
+            services: &[],
+            exes: vec![],
+            packages: &["microsoft.copilot_8wekyb3d8bbwe"],
         },
         FeatureDef {
-            name: "Location and maps", detail: "Location lookups and offline map downloads", warning: None,
-            services: &["lfsvc", "MapsBroker"], exes: vec![], packages: &[],
+            name: "Microsoft Defender and SmartScreen",
+            detail: "Virus definitions, cloud protection and download checks",
+            warning: Some(warnings::SECURITY),
+            services: &["WinDefend", "WdNisSvc", "Sense", "MDCoreSvc"],
+            exes: vec![format!(r"{sys}\smartscreen.exe")],
+            packages: &[],
         },
         FeatureDef {
-            name: "Xbox services", detail: "Xbox sign-in, game saves and networking", warning: None,
-            services: &["XblAuthManager", "XblGameSave", "XboxNetApiSvc", "XboxGipSvc"], exes: vec![], packages: &[],
+            name: "Clock sync",
+            detail: "Keeps the PC clock right",
+            warning: Some(warnings::TIME),
+            services: &["W32Time"],
+            exes: vec![],
+            packages: &[],
         },
         FeatureDef {
-            name: "Microsoft Edge updater", detail: "Keeps Edge up to date in the background", warning: None,
+            name: "Location and maps",
+            detail: "Location lookups and offline map downloads",
+            warning: None,
+            services: &["lfsvc", "MapsBroker"],
+            exes: vec![],
+            packages: &[],
+        },
+        FeatureDef {
+            name: "Xbox services",
+            detail: "Xbox sign-in, game saves and networking",
+            warning: None,
+            services: &["XblAuthManager", "XblGameSave", "XboxNetApiSvc", "XboxGipSvc"],
+            exes: vec![],
+            packages: &[],
+        },
+        FeatureDef {
+            name: "Microsoft Edge updater",
+            detail: "Keeps Edge up to date in the background",
+            warning: None,
             services: &["edgeupdate", "edgeupdatem"],
-            exes: vec![format!(r"{pf86}\Microsoft\EdgeUpdate\MicrosoftEdgeUpdate.exe")], packages: &[],
+            exes: vec![format!(r"{pf86}\Microsoft\EdgeUpdate\MicrosoftEdgeUpdate.exe")],
+            packages: &[],
         },
     ]
 }
@@ -537,4 +639,34 @@ pub fn load_features(installed: &HashSet<String>, packages: &[PackageInfo]) -> V
         list.push(it);
     }
     list
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn warnings_ignore_case() {
+        assert_eq!(warning_for_service("dnscache"), Some(warnings::NET));
+        assert_eq!(warning_for_service("TOKENBROKER"), Some(warnings::SIGNIN));
+        assert_eq!(warning_for_service("Spooler"), None);
+        assert_eq!(warning_for_exe(r"C:\Windows\System32\SVCHOST.EXE"), Some(warnings::SVCHOST));
+        assert_eq!(warning_for_exe("system"), Some(warnings::KERNEL));
+        assert_eq!(warning_for_exe(r"C:\Apps\game.exe"), None);
+    }
+
+    #[test]
+    fn no_duplicate_warning_entries() {
+        let mut seen = HashSet::new();
+        for (n, _) in CRITICAL_SERVICES.iter().chain(CRITICAL_EXES) {
+            assert!(seen.insert(n.to_lowercase()), "{n} is listed twice");
+        }
+    }
+
+    #[test]
+    fn package_name_falls_back_to_moniker() {
+        assert_eq!(resolve_package_name("contoso.app_abc123", "Contoso App", &[]), "Contoso App");
+        assert_eq!(resolve_package_name("contoso.app_abc123", "", &[]), "contoso.app");
+        assert_eq!(resolve_package_name("contoso.app_abc123", "ms-resource:AppName", &[]), "contoso.app");
+    }
 }

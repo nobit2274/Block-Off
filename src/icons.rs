@@ -10,12 +10,14 @@ use windows::Win32::UI::Controls::{
     HIMAGELIST, ILC_COLOR32, ILC_MASK, IMAGELIST_CREATION_FLAGS, ImageList_Add, ImageList_Create, ImageList_ReplaceIcon,
 };
 use windows::Win32::UI::Shell::{
-    BHID_EnumItems, IEnumShellItems, IShellItem, IShellItemImageFactory, SHCreateItemFromParsingName, SHFILEINFOW,
-    SHDefExtractIconW, SHGFI_ICON, SHGFI_SMALLICON, SHGSI_ICONLOCATION, SHGetFileInfoW, SHGetStockIconInfo, SHSTOCKICONID,
-    SHSTOCKICONINFO, SIGDN_PARENTRELATIVEPARSING, SIID_APPLICATION, SIID_DESKTOPPC, SIID_SETTINGS, SIID_SHIELD,
-    SIIGBF_ICONONLY,
+    BHID_EnumItems, IEnumShellItems, IShellItem, IShellItemImageFactory, SHCreateItemFromParsingName,
+    SHDefExtractIconW, SHFILEINFOW, SHGFI_ICON, SHGFI_SMALLICON, SHGSI_ICONLOCATION, SHGetFileInfoW,
+    SHGetStockIconInfo, SHSTOCKICONID, SHSTOCKICONINFO, SIGDN_PARENTRELATIVEPARSING, SIID_APPLICATION, SIID_DESKTOPPC,
+    SIID_SETTINGS, SIID_SHIELD, SIIGBF_ICONONLY,
 };
-use windows::Win32::UI::WindowsAndMessaging::{DestroyIcon, GetSystemMetrics, HICON, PrivateExtractIconsW, SM_CXSMICON};
+use windows::Win32::UI::WindowsAndMessaging::{
+    DestroyIcon, GetSystemMetrics, HICON, PrivateExtractIconsW, SM_CXSMICON,
+};
 use windows::core::{Interface, PCWSTR, w};
 
 use crate::util;
@@ -51,12 +53,11 @@ pub fn file_icon(path: &str) -> Option<Raw> {
     let size = small_size();
     unsafe {
         let w = util::wide(path);
-        if let Ok(item) = SHCreateItemFromParsingName::<_, _, IShellItem>(PCWSTR(w.as_ptr()), None) {
-            if let Ok(f) = item.cast::<IShellItemImageFactory>() {
-                if let Ok(bmp) = f.GetImage(SIZE { cx: size, cy: size }, SIIGBF_ICONONLY) {
-                    return Some(Raw::Bitmap(bmp.0 as isize));
-                }
-            }
+        if let Ok(item) = SHCreateItemFromParsingName::<_, _, IShellItem>(PCWSTR(w.as_ptr()), None)
+            && let Ok(f) = item.cast::<IShellItemImageFactory>()
+            && let Ok(bmp) = f.GetImage(SIZE { cx: size, cy: size }, SIIGBF_ICONONLY)
+        {
+            return Some(Raw::Bitmap(bmp.0 as isize));
         }
         // Fallback: the shell's small icon, which may be the wrong size.
         let mut sfi = SHFILEINFOW::default();
@@ -154,9 +155,8 @@ pub struct Icons {
 impl Icons {
     pub fn new() -> Icons {
         let size = small_size();
-        let list = unsafe {
-            ImageList_Create(size, size, IMAGELIST_CREATION_FLAGS(ILC_COLOR32.0 | ILC_MASK.0), 64, 64)
-        };
+        let list =
+            unsafe { ImageList_Create(size, size, IMAGELIST_CREATION_FLAGS(ILC_COLOR32.0 | ILC_MASK.0), 64, 64) };
         let mut icons = Icons { list, map: HashMap::new() };
         for (key, id) in [(APP, SIID_APPLICATION), (SHIELD, SIID_SHIELD), (PC, SIID_DESKTOPPC)] {
             if let Some(h) = stock_icon(id) {

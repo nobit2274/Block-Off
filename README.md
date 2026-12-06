@@ -31,7 +31,7 @@ Found something wrong? Please [open an issue](https://github.com/nobit2274/Block
 
 ## Beta
 
-Block-Off 0.3.0 is a beta. The blocking works, but it has had one tester on one PC.
+Block-Off 0.3.1 is a beta. The blocking works, but it has had one tester on one PC.
 
 Tested and working on Windows 11 build 26300:
 

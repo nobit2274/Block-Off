@@ -1,6 +1,6 @@
 [package]
 name = "block-off"
-version = "0.3.0-beta"
+version = "0.3.1-beta"
 edition = "2024"
 description = "Internet on/off switch for each app and Windows component"
 

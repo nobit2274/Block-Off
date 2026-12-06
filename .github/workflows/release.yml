@@ -1,0 +1,96 @@
+# Checks every push and pull request. On a version tag (v0.3.0-beta, v1.0.0, ...)
+# it also builds Block-Off.exe and publishes it as a GitHub release, with its
+# SHA-256 fingerprint. Tags with a dash (v0.4.0-beta) become pre-releases.
+name: build and release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      # Block-Off builds with the GNU toolchain and the windows crate 0.58
+      # (newer windows crates need tools the slim GNU toolchain lacks).
+      - name: Install Rust (GNU toolchain)
+        run: |
+          rustup toolchain install stable-x86_64-pc-windows-gnu --profile minimal --component clippy,rustfmt
+          rustup default stable-x86_64-pc-windows-gnu
+          # The GNU linker tools sit in a folder that isn't on PATH.
+          $sysroot = (rustc --print sysroot).Trim()
+          "$sysroot\lib\rustlib\x86_64-pc-windows-gnu\bin\self-contained" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+          rustc --version
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: cargo fmt
+        run: cargo fmt --check
+
+      - name: cargo check
+        run: cargo check --all-targets
+
+      # The manifest asks for administrator rights, and the test exe gets it too.
+      # RunAsInvoker starts it without asking.
+      - name: cargo test
+        env:
+          __COMPAT_LAYER: RunAsInvoker
+        run: cargo test
+
+      - name: cargo clippy
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Check the tag matches Cargo.toml
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          $line = Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1
+          $version = $line.Matches[0].Groups[1].Value
+          if ("v$version" -ne $env:GITHUB_REF_NAME) {
+            throw "Tag $env:GITHUB_REF_NAME doesn't match Cargo.toml version $version."
+          }
+
+      - name: Build Block-Off.exe
+        run: ./build.ps1
+
+      - name: SHA-256 fingerprint
+        run: |
+          $hash = (Get-FileHash bin/Block-Off.exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  Block-Off.exe" | Out-File -Encoding ascii bin/Block-Off.exe.sha256
+          Get-Content bin/Block-Off.exe.sha256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Block-Off
+          path: |
+            bin/Block-Off.exe
+            bin/Block-Off.exe.sha256
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Block-Off
+          path: dist
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/Block-Off.exe
+            dist/Block-Off.exe.sha256
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          generate_release_notes: true

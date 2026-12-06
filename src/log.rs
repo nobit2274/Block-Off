@@ -78,7 +78,13 @@ fn write(level: &str, context: &str, details: &str) -> Option<PathBuf> {
         st.header_written = true;
         text.push_str(&format!(
             "\r\n===== Block-Off session {:04}-{:02}-{:02} {:02}:{:02}:{:02} =====\r\n{}\r\n",
-            t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, environment()
+            t.wYear,
+            t.wMonth,
+            t.wDay,
+            t.wHour,
+            t.wMinute,
+            t.wSecond,
+            environment()
         ));
     }
     text.push_str(&format!(
@@ -104,10 +110,10 @@ fn delete_old_logs() {
         if !name.starts_with("Block-Off-") || !name.ends_with(".log") {
             continue;
         }
-        if let Ok(m) = e.metadata().and_then(|m| m.modified()) {
-            if m < cutoff {
-                let _ = fs::remove_file(e.path());
-            }
+        if let Ok(m) = e.metadata().and_then(|m| m.modified())
+            && m < cutoff
+        {
+            let _ = fs::remove_file(e.path());
         }
     }
 }
@@ -133,10 +139,7 @@ fn environment() -> String {
     s.push_str(&format!("Block-Off version: {} (Rust)\r\n", env!("CARGO_PKG_VERSION")));
     s.push_str(&format!("64-bit: {}\r\n", cfg!(target_pointer_width = "64")));
     s.push_str(&format!("Administrator: {}\r\n", util::is_admin()));
-    s.push_str(&format!(
-        "Program: {}",
-        std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_default()
-    ));
+    s.push_str(&format!("Program: {}", std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_default()));
     s
 }
 

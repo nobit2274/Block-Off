@@ -93,7 +93,22 @@ pub fn backup_firewall() -> Result<PathBuf, String> {
 /// Backs up the firewall, then resets it to Windows' defaults. Never resets
 /// without a backup.
 pub fn reset_firewall() -> Result<PathBuf, String> {
-    let backup = backup_firewall().map_err(|e| format!("Block-Off didn't reset the firewall, because the backup failed.\n\n{e}"))?;
+    let backup = backup_firewall()
+        .map_err(|e| format!("Block-Off didn't reset the firewall, because the backup failed.\n\n{e}"))?;
     run("netsh.exe", &["advfirewall", "reset"])?;
     Ok(backup)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::tidy;
+
+    #[test]
+    fn tidy_drops_blank_lines_and_caps_length() {
+        assert_eq!(tidy("a  \r\n\r\n   \nb\n"), "a\nb");
+        let long: String = (0..30).map(|i| format!("line {i}\n")).collect();
+        let t = tidy(&long);
+        assert_eq!(t.lines().count(), 26);
+        assert!(t.ends_with("..."));
+    }
 }
