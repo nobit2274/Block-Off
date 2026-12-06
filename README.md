@@ -2,8 +2,6 @@
 
 Block-Off lets you cut off internet access for one app or one part of Windows at a time. It lists your apps, Store apps, Windows services and Windows programs, each with its icon and a box. Untick the box to block that item, and tick it to allow it again. The Internet column says Allowed or Blocked.
 
-Block-Off used to be called NetSwitch. It still finds and removes rules that NetSwitch made.
-
 I wrote Block-Off for Windows 11 version 26H2 (build 26300) and tested it on that build. Windows 10 and older Windows 11 builds have the same firewall features, but I haven't tried Block-Off on them.
 
 ## Beta
