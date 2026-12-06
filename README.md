@@ -37,6 +37,21 @@ Found a problem? Open an issue on GitHub and attach the log from **Open logs**.
 
 Get `Block-Off.exe` from the **Releases** section on the right of this GitHub page. It's a single 6 MB file written in Rust, with nothing to install. Windows SmartScreen may warn you the first time, because the file isn't signed. Click **More info**, then **Run anyway**.
 
+## Virus scan results
+
+[VirusTotal checked Block-Off 0.3.0-beta](https://www.virustotal.com/gui/file/53f6f23a1562dbee3f11da1e691bac4b1e4025efd27e1da9bd47b183ab964fc6/detection) with 69 antivirus engines on 6 December 2026. 67 found nothing, including Microsoft Defender, Kaspersky, BitDefender, ESET and Malwarebytes.
+
+Two engines flagged it with machine-learning guesses, not with a match to any known virus:
+
+| Engine | Label |
+|---|---|
+| CrowdStrike Falcon | `Win/malicious_confidence_70% (D)` |
+| Symantec | `ML.Attribute.HighConfidence` |
+
+These engines score how a file behaves. Block-Off asks for administrator rights, changes firewall rules, watches which programs use the network and reads details about other running programs, and malware does those things too. The exe is also new and unsigned, which raises the score.
+
+To check the file you downloaded, compare its SHA-256 fingerprint with the one in the link: `53f6f23a1562dbee3f11da1e691bac4b1e4025efd27e1da9bd47b183ab964fc6`. In PowerShell, run `Get-FileHash .\Block-Off.exe`. The code is all here, so you can also build the exe yourself.
+
 ## What you need to build it
 
 To build it yourself you need Rust. Block-Off uses the GNU version of Rust, which brings its own linker, so you skip the multi-gigabyte Visual Studio Build Tools. Install it once with:
