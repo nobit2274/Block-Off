@@ -2,6 +2,15 @@
 
 Block-Off lets you cut off internet access for one app or one part of Windows at a time. It lists your apps, Store apps, Windows services and Windows programs, each with its icon and a box. Untick the box to block that item, and tick it to allow it again. The Internet column says Allowed or Blocked.
 
+![Block-Off in light mode, showing the Windows services tab](docs/screenshot-light.png)
+
+<details>
+<summary>Dark mode</summary>
+
+![Block-Off in dark mode](docs/screenshot-dark.png)
+
+</details>
+
 I wrote Block-Off for Windows 11 version 26H2 (build 26300) and tested it on that build. Windows 10 and older Windows 11 builds have the same firewall features, but I haven't tried Block-Off on them.
 
 ## Beta
@@ -62,7 +71,9 @@ The window uses Atkinson Hyperlegible, a font the Braille Institute designed for
 
 ## Run it
 
-Double-click `bin\Block-Off.exe`. Windows asks for administrator rights, because firewall rules need an administrator. Click Yes.
+Double-click `Block-Off.exe`. You'll find it in your Downloads folder if you got it from Releases, or in `bin\` if you built it yourself. Windows asks for administrator rights, because firewall rules need an administrator. Click Yes.
+
+You can keep the exe anywhere, for example in a folder under `C:\Program Files` or on your desktop. It doesn't install anything. Your blocks live in Windows Firewall, so they stay on after you close Block-Off and after a restart. Click **Restore all** to remove them.
 
 ## The tabs
 
