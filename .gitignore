@@ -1,0 +1,17 @@
+# Build output. Share the exe through a GitHub release instead.
+/target/
+/bin/
+
+# The older C# version stays on this PC only.
+/csharp/
+
+# Your bug screenshots and videos. They show apps on your PC.
+/Bugs/
+
+# Your own sketches. Only the finished logo goes public.
+/Assets/Logo.jpg
+/Assets/Toggles Sample.jpeg
+
+# Profiles and firewall backups you export while testing.
+*.blockoff
+*.wfw
