@@ -15,7 +15,9 @@ $env:PATH = "$cargoBin;$selfContained;$env:PATH"
 
 # The exe keeps source file paths for crash logs. Replace your user folder with ~
 # so a shared exe doesn't carry your Windows user name.
-$env:RUSTFLAGS = "--remap-path-prefix=$env:USERPROFILE=~"
+# link-self-contained=yes: always link with the files Rust ships, even when
+# another MinGW is installed (GitHub's build machines have one).
+$env:RUSTFLAGS = "-C link-self-contained=yes --remap-path-prefix=$env:USERPROFILE=~"
 
 Push-Location $root
 try {

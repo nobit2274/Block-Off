@@ -18,8 +18,13 @@ jobs:
     defaults:
       run:
         shell: pwsh
+    env:
+      # GitHub's Windows machines have their own MinGW installed. Without this,
+      # Rust sees it, skips its own bundled linker files, and linking fails with
+      # "cannot find crt2.o". This makes Rust always use the files it ships with.
+      RUSTFLAGS: -C link-self-contained=yes
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       # Block-Off builds with the GNU toolchain and the windows crate 0.58
       # (newer windows crates need tools the slim GNU toolchain lacks).
@@ -27,9 +32,6 @@ jobs:
         run: |
           rustup toolchain install stable-x86_64-pc-windows-gnu --profile minimal --component clippy,rustfmt
           rustup default stable-x86_64-pc-windows-gnu
-          # The GNU linker tools sit in a folder that isn't on PATH.
-          $sysroot = (rustc --print sysroot).Trim()
-          "$sysroot\lib\rustlib\x86_64-pc-windows-gnu\bin\self-contained" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
           rustc --version
 
       - uses: Swatinem/rust-cache@v2
