@@ -11,7 +11,23 @@ Block-Off lets you cut off internet access for one app or one part of Windows at
 
 </details>
 
-I wrote Block-Off for Windows 11 version 26H2 (build 26300) and tested it on that build. Windows 10 and older Windows 11 builds have the same firewall features, but I haven't tried Block-Off on them.
+> [!NOTE]
+> **Block-Off is vibe coded.** An AI coding assistant wrote the code. I described what I wanted, tested each version and reported what broke. Read [How Block-Off was made](#how-block-off-was-made) before you trust it with your firewall.
+
+I made Block-Off for Windows 11 version 26H2 (build 26300) and tested it on that build. Windows 10 and older Windows 11 builds have the same firewall features, but I haven't tried Block-Off on them.
+
+## How Block-Off was made
+
+I built Block-Off by chatting with Claude Code, Anthropic's AI coding assistant. I'm not a programmer. I described each feature in plain words, the AI wrote the Rust code, and I tried the result on my own PC and sent back screenshots and bug reports. The whole project took one day.
+
+What that means for you:
+
+- **I didn't write or review the code line by line.** The AI wrote all of it, and I can't vouch for every detail myself.
+- **The AI tested its own work** with a built-in self-test, command-line tests, and real downloads that it blocked and unblocked. The [Beta](#beta) section lists what passed and what nobody has tested.
+- **The code is all here.** If you can read Rust, check `src\fw.rs` first: it's the file that creates and deletes firewall rules.
+- **Restore all is your safety net.** Block-Off only deletes rules it made itself, and one click removes them all.
+
+Found something wrong? Please [open an issue](https://github.com/nobit2274/Block-Off/issues).
 
 ## Beta
 
