@@ -27,6 +27,8 @@ What that means for you:
 - **The code is all here.** If you can read Rust, check `src\fw.rs` first: it's the file that creates and deletes firewall rules.
 - **Restore all is your safety net.** Block-Off only deletes rules it made itself, and one click removes them all.
 
+Block-Off is a personal project. I built it for my own daily use, and I'll keep pushing commits as I use it and improve it. Feedback and reviews are welcome. I test it only on my own Windows 11 PC.
+
 Found something wrong? Please [open an issue](https://github.com/nobit2274/Block-Off/issues).
 
 ## Beta
@@ -52,6 +54,8 @@ Found a problem? Open an issue on GitHub and attach the log from **Open logs**.
 ## Download
 
 Get `Block-Off.exe` from the **Releases** section on the right of this GitHub page. It's a single 6 MB file written in Rust, with nothing to install. Windows SmartScreen may warn you the first time, because the file isn't signed. Click **More info**, then **Run anyway**.
+
+GitHub Actions builds each `Block-Off.exe` in Releases from this repository, after `cargo fmt --check`, the unit tests and `cargo clippy -- -D warnings` pass, and publishes a `.sha256` file next to it.
 
 ## Virus scan results
 
